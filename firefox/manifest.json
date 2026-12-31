@@ -1,0 +1,56 @@
+{
+  "action": {
+    "default_icon": {
+      "128": "icons/icon128.png",
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png"
+    },
+    "default_title": "Galex2x"
+  },
+  "background": {
+    "scripts": ["background.js"]
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  },
+  "description": "لینک کلاس ضبط‌شدهٔ Adobe Connect رو بده و با سرعت ۲ برابر (یا هر سرعتی) ببین؛ با اسلاید و نوشته‌های وایت‌بورد استاد و حذف استراحت‌ها.",
+  "icons": {
+    "128": "icons/icon128.png",
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png"
+  },
+  "manifest_version": 3,
+  "name": "Galex2x — کلاس ضبط‌شده با سرعت دلخواه",
+  "optional_host_permissions": ["https://*/*", "http://*/*", "<all_urls>"],
+  "permissions": [
+    "tabs",
+    "downloads",
+    "scripting",
+    "storage",
+    "declarativeNetRequestWithHostAccess"
+  ],
+  "version": "0.4.2",
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "presenter",
+        "enabled": true,
+        "path": "rules.json"
+      }
+    ]
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://*/*/output/index.htm*", "http://*/*/output/index.htm*"],
+      "js": ["lib/deck.js"],
+      "all_frames": true,
+      "run_at": "document_idle"
+    }
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "galex2x@gal0x110",
+      "strict_min_version": "128.0"
+    }
+  }
+}
