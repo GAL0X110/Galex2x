@@ -1305,62 +1305,8 @@ document.addEventListener('keydown', (e) => {
   if (e.code === 'Space') {
     e.preventDefault();
     $('play').click();
-  } else if (e.code === 'ArrowLeft') playAt(currentTime() + skipSeconds, S.playing);
-  else if (e.code === 'ArrowRight') playAt(currentTime() - skipSeconds, S.playing);
-});
-
-function updateSkipLabels() {
-  const localizedSeconds = num(skipSeconds);
-  const iconFontSize = Math.max(4, 7.6 - Math.max(0, localizedSeconds.length - 2) * 1.2);
-  for (const id of ['backSkipLabel', 'forwardSkipLabel']) {
-    const label = $(id);
-    label.textContent = localizedSeconds;
-    label.setAttribute('font-size', String(iconFontSize));
-  }
-  $('back15').setAttribute('aria-label', tr('aria.back', localizedSeconds));
-  $('back15').title = tr('aria.back', localizedSeconds);
-  $('fwd15').setAttribute('aria-label', tr('aria.forward', localizedSeconds));
-  $('fwd15').title = tr('aria.forward', localizedSeconds);
-  $('footJumpLabel').textContent = tr('foot.jump', localizedSeconds);
-  $('shortcutJumpLabel').textContent = tr('shortcut.jump', localizedSeconds);
-}
-
-function setSkipSeconds(value, persist = true) {
-  if (!Number.isFinite(value)) return false;
-  skipSeconds = Math.round(Math.min(MAX_SKIP_SECONDS, Math.max(1, value)));
-  $('skipSeconds').value = String(skipSeconds);
-  updateSkipLabels();
-  if (persist) {
-    try {
-      localStorage.setItem(SKIP_SECONDS_KEY, String(skipSeconds));
-    } catch (e) {
-      /* private mode */
-    }
-  }
-  return true;
-}
-
-let savedSkipSeconds = null;
-try {
-  savedSkipSeconds = Number(localStorage.getItem(SKIP_SECONDS_KEY));
-} catch (e) {
-  /* ignore */
-}
-if (
-  Number.isInteger(savedSkipSeconds) &&
-  savedSkipSeconds >= 1 &&
-  savedSkipSeconds <= MAX_SKIP_SECONDS
-)
-  setSkipSeconds(savedSkipSeconds, false);
-else setSkipSeconds(DEFAULT_SKIP_SECONDS, false);
-
-$('skipSeconds').addEventListener('change', (e) => {
-  const input = e.target;
-  if (!input.value.trim()) {
-    setSkipSeconds(skipSeconds, false);
-    return;
-  }
-  setSkipSeconds(Number(input.value));
+  } else if (e.code === 'ArrowLeft') playAt(currentTime() - skipSeconds, S.playing);
+  else if (e.code === 'ArrowRight') playAt(currentTime() + skipSeconds, S.playing);
 });
 
 for (const sp of SPEEDS) {
