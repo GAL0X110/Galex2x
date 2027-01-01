@@ -36,8 +36,14 @@ public class Player extends Activity {
     }
     public void onCreate(Bundle b){
         super.onCreate(b);
+        if(Build.VERSION.SDK_INT>=28){
+            android.view.WindowManager.LayoutParams lp=getWindow().getAttributes();
+            lp.layoutInDisplayCutoutMode=android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER;
+            getWindow().setAttributes(lp);
+        }
         root=new FrameLayout(this);
         setContentView(root);
+        root.addOnLayoutChangeListener((v,l,t,r,bottom,ol,ot,or,ob)->scalePresenter());
         player=web();
         root.addView(player);
         player.setBackgroundColor(0xff171717);
@@ -103,6 +109,7 @@ public class Player extends Activity {
                 Map<String,String> h=new HashMap<>();
                 for(String k:new String[]{"Content-Length","Content-Range"})if(c.getHeaderField(k)!=null)h.put(k,c.getHeaderField(k));
                 h.put("Cache-Control","no-store");
+                h.put("X-Galex-Path",new URL(url).toURI().getRawPath());
                 h.put("X-Content-Type-Options","nosniff");
                 h.put("Content-Security-Policy","default-src 'none'; sandbox");
                 String type=String.valueOf(c.getContentType()).contains("text/html")?"text/html":"application/octet-stream";
@@ -116,8 +123,8 @@ public class Player extends Activity {
     class Bridge {
         @JavascriptInterface public boolean select(String url){origin=host(url);return !origin.isEmpty();}
         @JavascriptInterface public void login(String url){if(!host(url).isEmpty())runOnUiThread(()->signIn(url));}
-        @JavascriptInterface public void fullscreen(){runOnUiThread(()->{
-            full=!full;getWindow().getDecorView().setSystemUiVisibility(full?5894:0);
+        @JavascriptInterface public void immersive(boolean enabled){runOnUiThread(()->{
+            full=enabled;getWindow().getDecorView().setSystemUiVisibility(full?5894:0);
         });}
         @JavascriptInterface public void create(String name,int id){runOnUiThread(()->{
             ticket=id;
@@ -130,6 +137,7 @@ public class Player extends Activity {
         @JavascriptInterface public void stage(String url,int slide,double ms,int id){
             runOnUiThread(()->capture(url,slide,ms,id));
         }
+        @JavascriptInterface public void presenter(){runOnUiThread(()->showPresenter());}
         @JavascriptInterface public void release(){runOnUiThread(()->dropDeck());}
     }
     boolean closeFile(boolean ok){
@@ -170,44 +178,112 @@ public class Player extends Activity {
     void dismissLogin(){
         root.removeView(panel);panel.removeView(login);login.destroy();login=null;
     }
-    String presentation;
+    String presentation, deckError;
+    Button deckReturn;
+    void hidePresenter(){
+        if(deckReturn==null)return;
+        root.removeView(deckReturn);deckReturn=null;
+        if(deck!=null){deck.setScaleX(1);deck.setScaleY(1);deck.setTranslationX(0);deck.setTranslationY(0);}
+        player.bringToFront();
+    }
+    void showPresenter(){
+        if(deck==null||deckReturn!=null||login!=null)return;
+        js("window.mobilePause?.()");
+        deckReturn=new Button(this);
+        deckReturn.setText("بازگشت به پخش  •  Return");
+        deckReturn.setOnClickListener(v->hidePresenter());
+        deck.bringToFront();
+        root.addView(deckReturn,new FrameLayout.LayoutParams(-1,-2));
+        deckReturn.post(()->scalePresenter());
+    }
+    void scalePresenter(){
+        if(deck==null||deckReturn==null)return;
+        int top=deckReturn.getHeight();
+        float scale=Math.min(root.getWidth()/1011f,(root.getHeight()-top)/800f);
+        deck.setPivotX(0);deck.setPivotY(0);deck.setScaleX(scale);deck.setScaleY(scale);
+        deck.setTranslationX((root.getWidth()-1011*scale)/2);
+        deck.setTranslationY(top);
+    }
+    int activeJob;
+    void failStage(int id,String code){
+        activeJob=0;
+        reply(id,org.json.JSONObject.quote(code));
+    }
     void dropDeck(){
+        hidePresenter();
         if(deck!=null){root.removeView(deck);deck.destroy();deck=null;}
     }
     void capture(String url,int slide,double ms,int id){
         if(origin.isEmpty()||!origin.equals(host(url))||!Uri.parse(url).getPath().matches(".*/output/index\\.html?")){
-            reply(id,"null");return;
+            failStage(id,"PATH");return;
         }
         if(deck==null||!url.equals(presentation)){
-            dropDeck();presentation=url;
+            dropDeck();presentation=url;deckError=null;
             deck=web();
             deck.getSettings().setUseWideViewPort(true);
+            // Presenter needs the desktop outline and timeline. The sign-in
+            // WebView keeps its platform identity and its normal cookie jar.
+            WebSettings ds=deck.getSettings();
+            String ua=ds.getUserAgentString().replaceFirst("\\([^)]*Android[^)]*\\)","(X11; Linux x86_64)")
+                .replace(" Mobile "," ").replace("Version/4.0 ","");
+            ds.setUserAgentString(ua);
             deck.setInitialScale(100);
-            root.addView(deck,0,new FrameLayout.LayoutParams(1011,650));
-            deck.setWebViewClient(new Remote());
+            root.addView(deck,0,new FrameLayout.LayoutParams(1011,800));
+            deck.setWebViewClient(new Remote(){
+                public void onReceivedHttpError(WebView v,WebResourceRequest r,WebResourceResponse resp){
+                    if(v==deck&&r.isForMainFrame())deckError="HTTP "+resp.getStatusCode();
+                }
+                public void onReceivedError(WebView v,WebResourceRequest r,WebResourceError err){
+                    if(v==deck&&r.isForMainFrame())deckError="NETWORK";
+                }
+            });
             deck.loadUrl(url);
         }
         if(driver==null)try(InputStream in=getAssets().open("lib/deck.js")){
             try(Scanner sc=new Scanner(in,"UTF-8")){driver=sc.useDelimiter("\\A").next();}
         }catch(Exception e){reply(id,"null");return;}
-        poll(deck,slide,ms,id,150);
+        activeJob=id;poll(deck,slide,ms,id,580,"LOADING");
     }
-    void poll(WebView v,int slide,double ms,int id,int left){
-        if(v!=deck)return;
-        if(left<=0){reply(id,"null");return;}
-        String s="(function(){if(!window.galexReceive){"+driver+"\n}if(!window.galexReceive)return false;if(window.job!=="+id+"){window.job="+id+";window.jpg=false;galexReceive({type:'galex-capture',slide:"+slide+",animMs:"+ms+"},null,x=>window.jpg=x)}return window.jpg})()";
-        if(origin.equals(host(v.getUrl()))&&v.getProgress()==100){
-            v.evaluateJavascript(s,x->{
-                if(v!=deck)return;
-                if("false".equals(x))player.postDelayed(()->poll(v,slide,ms,id,left-1),220);
-                else if(x!=null&&x.startsWith("\"data:image/jpeg;base64,")&&x.length()<5000000&&x.substring(24,x.length()-1).matches("[A-Za-z0-9+/=]*"))reply(id,x);
-                else reply(id,"null");
-            });
-        }else player.postDelayed(()->poll(v,slide,ms,id,left-1),220);
+    void poll(WebView v,int slide,double ms,int id,int left,String state){
+        if(v!=deck||id!=activeJob)return;
+        if(deckReturn!=null){
+            player.postDelayed(()->poll(v,slide,ms,id,left-1,state),220);
+            return;
+        }
+        if(deckError!=null){failStage(id,deckError);return;}
+        if(left<=0){failStage(id,state);return;}
+        if(origin.isEmpty()||!origin.equals(host(v.getUrl()))){
+            player.postDelayed(()->poll(v,slide,ms,id,left-1,state),220);
+            return;
+        }
+        // A pending analytics request must not block an already interactive deck.
+        String script="(function(){if(!window.galexPoll){"+driver+"\n}return window.galexPoll("+id+","+slide+","+ms+")})()";
+        v.evaluateJavascript(script,json->{
+            if(v!=deck||id!=activeJob)return;
+            String value="";
+            try{
+                Object decoded=new org.json.JSONTokener(json).nextValue();
+                if(decoded instanceof String)value=(String)decoded;
+            }catch(Exception ignored){}
+            if(value.equals("AUTH")||value.equals("CAPTURE")){
+                failStage(id,value);return;
+            }
+            String prefix="data:image/jpeg;base64,";
+            if(value.startsWith(prefix)){
+                if(value.length()>5000000||!value.substring(prefix.length()).matches("[A-Za-z0-9+/=]+")){
+                    failStage(id,"INVALID");return;
+                }
+                activeJob=0;
+                reply(id,org.json.JSONObject.quote(value));return;
+            }
+            String next=value.equals("SEEK")?"SEEK":value.equals("LOADING")?"LOADING":"SCRIPT";
+            player.postDelayed(()->poll(v,slide,ms,id,left-1,next),220);
+        });
     }
     public void onBackPressed(){
-        if(login!=null)dismissLogin();
-        else if(full)new Bridge().fullscreen();
+        if(deckReturn!=null)hidePresenter();
+        else if(login!=null)dismissLogin();
+        else if(full)js("window.exitCinema()");
         else super.onBackPressed();
     }
     protected void onPause(){js("window.mobilePause?.()");player.onPause();super.onPause();}

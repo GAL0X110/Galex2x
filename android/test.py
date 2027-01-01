@@ -4,7 +4,7 @@ from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from urllib.parse import urlparse,parse_qs
 from playwright.sync_api import sync_playwright
 from reportlab.pdfgen.canvas import Canvas
-apk=zipfile.ZipFile(next(Path('out').glob('Galex*apk')))
+apk=zipfile.ZipFile(next(Path('out').glob('Galex*mobile.2.apk')))
 csp=Path('Player.java').read_text().split('Policy","')[1].split('"')[0]
 tmp=tempfile.TemporaryDirectory()
 os.chdir(tmp.name)
@@ -24,6 +24,18 @@ with zipfile.ZipFile('demo.zip','w',8) as z:
         idx+=f'<Message><a/><Object><time>{11000 if start else 14000}</time></Object><String>streamRemoved</String><Object><streamName>{name}</streamName><startTime>{start}</startTime></Object></Message>'
     z.write('demo.pdf');z.writestr('indexstream.xml','<r>'+idx+'</r>');z.writestr('mainstream.xml','<r>'+main+'</r>');z.writestr('ftcontent.xml','<r>'+main+'</r>')
 data=Path('demo.zip').read_bytes()
+with zipfile.ZipFile('demo.zip') as src,zipfile.ZipFile('remote.zip','w') as dst:
+    for path in src.namelist():
+        if path!='demo.pdf':
+            dst.writestr(path,src.read(path).replace(b'<documentDescriptor>',b'<documentDescriptor><theUrl>/course/demo.pdf</theUrl>'))
+remote=Path('remote.zip').read_bytes()
+with zipfile.ZipFile('remote.zip') as src,zipfile.ZipFile('ppt.zip','w') as dst:
+    for path in src.namelist():
+        data=src.read(path).replace(b'/course/demo.pdf',b'/_a1/demo/default/viewer.swf').replace(b'demo.pdf',b'demo.pptx')
+        if path=='ftcontent.xml':
+            data=('<r>'+event(0,'setContentSo','ctID','A')+event(0,'setPptLoaderSo','slideIndex',6)+event(4000,'setPptLoaderSo','animationState','0_5000')+'</r>').encode()
+        dst.writestr(path,data)
+ppt=Path('ppt.zip').read_bytes()
 class H(BaseHTTPRequestHandler):
     def log_message(self,*a):pass
     def do_GET(self):
@@ -31,8 +43,11 @@ class H(BaseHTTPRequestHandler):
         status=200;headers={}
         if p=='/get':
             q=parse_qs(u.query);m=re.search(r'(\d+)-(\d+)',q.get('range',[''])[0])
-            body=data;typ='application/octet-stream'
-            if 'deny' in q['url'][0]:status=403;body=b''
+            data=ppt if mode=='ppt' else remote if mode in ('remote','retry') else Path('demo.zip').read_bytes();body=data;typ='application/octet-stream'
+            if '/course/demo.pdf' in q['url'][0]:
+                if mode=='retry' and not retry:status=403;body=b''
+                else:body=Path('demo.pdf').read_bytes();typ='application/pdf';print('remote PDF',len(body))
+            elif 'deny' in q['url'][0]:status=403;body=b''
             elif m and 'full' not in q['url'][0]:
                 a,b=map(int,m.groups());status=206;body=data[a:b+1];headers['Content-Range']=f'bytes {a}-{b}/{len(data)}'
             hits.append(status)
@@ -51,15 +66,15 @@ with sync_playwright() as pw:
     page=browser.new_page(viewport={'width':360,'height':800},has_touch=True,is_mobile=True)
     page.on('pageerror',lambda e:print('ERROR',e))
     page.on('console',lambda m:print(m.text[:150]) if m.type=='error' else None)
-    page.add_init_script("""window.parts=[];window.GalexAndroid={select:()=>true,create:(name,id)=>setTimeout(()=>__galexCb(id,window.cancel?0:1),10),write:s=>parts.push(s)>0,finishFile:ok=>window.complete=ok}""")
+    page.add_init_script("""window.parts=[];window.GalexAndroid={select:()=>true,immersive:on=>window.full=on,create:(name,id)=>setTimeout(()=>__galexCb(id,window.cancel?0:1),10),write:s=>parts.push(s)>0,finishFile:ok=>window.complete=ok}""")
     ev=page.evaluate
     def waitfor(expr,timeout=12000):
         for i in range(timeout//100):
             if ev(expr):return
             page.wait_for_timeout(100)
         raise TimeoutError(expr)
-    for mode in ['local','offline','range','full','light','deny']:
-        hits=[]
+    for mode in (['deny'] if os.getenv('DECK_ONLY') else ['retry','remote','local','offline','range','full','light','deny']):
+        hits=[];retry=False
         page.goto(f'http://127.0.0.1:{s.server_port}/player.html')
         print(mode,ev('[document.body.scrollWidth,innerWidth,document.documentElement.lang]'))
         if mode in ['local','offline']:page.set_input_files('#zipfile','demo.zip' if mode=='local' else 'demo.galex')
@@ -74,6 +89,43 @@ with sync_playwright() as pw:
             print(page.inner_text('body')[-500:],hits);raise
         page.tap('[data-speed="2"]')
         print('playing',ev('[audio.playbackRate,document.body.scrollWidth]'),hits)
+        if mode=='retry':
+            waitfor("document.querySelector('.slideNotice').textContent.includes('AUTH')")
+            assert hits.count(403)==1
+            retry=True
+            page.tap('.slideNotice button:last-child')
+            waitfor('slide.naturalWidth>0')
+            print('retry OK',hits)
+        if mode=='remote':
+            page.wait_for_timeout(900)
+            print('remote image width',ev('slide.naturalWidth'),page.inner_text('#card'))
+            assert ev('slide.naturalWidth')>0
+            page.set_viewport_size({'width':850,'height':390})
+            waitfor('window.full && stage.offsetHeight>370')
+            print('landscape PDF',ev('[stage.offsetWidth,stage.offsetHeight,audio.currentTime,audio.playbackRate]'))
+            assert not page.is_visible("#topbar")
+            assert ev("document.elementFromPoint(innerWidth/2,5).closest('#stage')!==null")
+            waitfor("document.body.classList.contains('quiet')",5000)
+            page.touchscreen.tap(400,150)
+            page.tap('#play')
+            waitfor('audio.paused')
+            page.wait_for_timeout(3300)
+            assert page.is_visible('#play')
+            for i in range(2):
+                page.tap('#back15');page.wait_for_timeout(200)
+            print('back',ev('audio.currentTime'))
+            page.tap('#fwd15');page.wait_for_timeout(300)
+            print('forward',ev('audio.currentTime'))
+            ev("seek.value=650;seek.dispatchEvent(new Event('change'))")
+            waitfor("!document.querySelector('#screen').hidden && document.querySelector('#screen').naturalWidth>0")
+            print('landscape screen',ev('[stage.offsetWidth,stage.offsetHeight]'))
+            page.tap('#movieExit')
+            waitfor('!window.full')
+            page.tap('#fsBtn')
+            waitfor('window.full')
+            page.set_viewport_size({'width':360,'height':800})
+            waitfor('!window.full')
+            assert ev('audio.paused && audio.playbackRate===2 && audio.currentTime>8')
         if mode=='local':
             for t in [2,6,9]:
                 waitfor(f'audio.currentTime>{t}')
@@ -90,18 +142,55 @@ with sync_playwright() as pw:
     # position/seek/capture logic against a locally generated two-slide deck.
     deck=browser.new_page(viewport={'width':1100,'height':800})
     deck.route('https://example.org/output/index.htm',lambda r:r.fulfill(content_type='text/html',body="""<body style="margin:0"><div id="id_contentview" style="width:1011px;height:569px"><canvas width="1011" height="569"></canvas></div>
-    <button style="width:1011px;height:40px" onclick="paint('blue')">Seek</button>
+    <button style="width:1011px;height:40px" onclick="paint(event.clientX>160?'blue':'red')">Seek</button>
     <div id="label">Slide 1 / 2</div>
     <ul id="outlinelist"><li>00:10</li><li onclick="label.textContent='Slide 2 / 2'">00:10</li></ul>
-    <script>function paint(color){let c=document.querySelector('canvas').getContext('2d');c.fillStyle=color;c.fillRect(0,0,1011,569)}paint('red')</script>"""))
+    <script>function paint(color){let c=document.querySelector('canvas').getContext('2d');c.fillStyle=color;c.fillRect(0,0,1011,569);c.fillStyle='black';c.fillRect(50,50,100,60)}paint('red')</script>"""))
     deck.goto('https://example.org/output/index.htm')
-    deck.evaluate(apk.read('assets/lib/deck.js').decode())
+    driver=apk.read('assets/lib/deck.js').decode()
+    deck.evaluate('(()=>{'+driver+'\n})()')
     for n,ms in [(0,0),(0,5000),(1,5000)]:
-        result=deck.evaluate("""([slide,animMs])=>new Promise(done=>galexReceive({type:'galex-capture',slide,animMs},null,async jpg=>{
+        result=deck.evaluate("""([slide,animMs])=>new Promise(done=>{
+        const id=slide*10000+animMs+1;
+        const interval=setInterval(async()=>{
+        const jpg=galexPoll(id,slide,animMs);
+        if(jpg==='SEEK'||jpg==='LOADING')return;
+        clearInterval(interval);
         if(!jpg)return done(null);
         let img=new Image;img.src=jpg;await img.decode();
         let c=document.createElement('canvas').getContext('2d');c.drawImage(img,0,0);
-        done([label.textContent,...c.getImageData(10,10,1,1).data])}))""",[n,ms])
+        done([label.textContent,...c.getImageData(10,10,1,1).data])},100)})""",[n,ms])
         print('Presenter',n,ms,result)
         assert result and result[0].startswith('Slide '+str(n+1)) and result[3 if ms else 1]>230
+    # Exercise URL -> recording parser -> native poll script -> JPEG -> player.
+    mode='ppt';hits=[]
+    deck.evaluate("""()=>{label.textContent='Slide 7 / 8';paint('red');
+        for(let i=0;i<6;i++){const li=document.createElement('li');li.textContent='00:10';outlinelist.appendChild(li)}}""")
+    def native_stage(url,slide,ms,job):
+        assert url=='https://example.org/_a1/demo/output/index.htm' and slide==6
+        for _ in range(80):
+            v=deck.evaluate('(function(){if(!window.galexPoll){'+driver+'\n}return window.galexPoll('+str(job+99999)+','+str(slide)+','+str(ms)+')})()')
+            if v not in ['LOADING','SEEK']:return v
+            deck.wait_for_timeout(100)
+        return 'TIMEOUT'
+    images=[native_stage('https://example.org/_a1/demo/output/index.htm',6,ms,i) for i,ms in enumerate([0,5000])]
+    assert all(j.startswith('data:image/jpeg;base64,') for j in images)
+    page.expose_function('runStage',lambda u,s,m,i:images[int(m==5000)] if s==6 and u.endswith('/_a1/demo/output/index.htm') else 'PATH')
+    page.add_init_script("""addEventListener('DOMContentLoaded',()=>{
+        GalexAndroid.stage=(u,s,m,id)=>runStage(u,s,m,id).then(j=>__galexCb(id,j));
+        GalexAndroid.release=()=>{};
+    })""")
+    page.goto(f'http://127.0.0.1:{s.server_port}/player.html')
+    page.fill('#url','https://example.org/ppt.zip')
+    page.tap('#go')
+    waitfor('audio.currentTime>0 && slide.naturalWidth>0')
+    page.set_viewport_size({'width':850,'height':390})
+    waitfor('window.full && stage.offsetHeight>370')
+    def pixel():
+        return ev("""()=>{const c=document.createElement('canvas').getContext('2d');c.drawImage(slide,0,0,5,5);return [...c.getImageData(2,2,1,1).data]}""")
+    print('PPT landscape',ev('[stage.offsetWidth,stage.offsetHeight,slide.naturalWidth]'),pixel())
+    assert pixel()[0]>230 and pixel()[2]<30 and not page.is_visible('#card')
+    waitfor('audio.currentTime>4.3')
+    print('PPT build',pixel())
+    assert pixel()[2]>230 and pixel()[0]<30
     browser.close()
