@@ -6,7 +6,7 @@
 
 کافی است لینک کلاس ضبط‌شده را وارد کنید تا Galex2x آن را آماده و پخش کند. اسلایدها، صدای مدرس، کلیک‌ها، نوشته‌های وایت‌برد و محتوای اشتراک‌گذاری‌شده، همگام با یکدیگر نمایش داده می‌شوند. همچنین می‌توانید استراحت‌های بین کلاس را به‌صورت خودکار رد کنید و کلاس‌ها را برای تماشای آفلاین ذخیره کنید.
 
-**نسخه: ۰٫۴٫۲** · سازگار با Chrome و Edge و Firefox · مخصوص دسکتاپ
+**نسخه: ۰٫۴٫۳** · سازگار با Chrome و Edge و Firefox · مخصوص دسکتاپ
 
 ![محیط Galex2x](screenshots/player-dark.png)
 
@@ -27,9 +27,9 @@
 
 **۱. دانلود و استخراج**
 
-فایل ([Galex2x-Chrome-0.4.2.zip](https://github.com/GAL0X110/Galex2x/releases/download/v0.4.2/Galex2x-Chrome-0.4.2.zip)) را دانلود و از حالت فشرده خارج کنید.
+فایل ([Galex2x-Chrome-0.4.3.zip](https://github.com/GAL0X110/Galex2x/releases/download/v0.4.3/Galex2x-Chrome-0.4.3.zip)) را دانلود و از حالت فشرده خارج کنید.
 
-کاربران Firefox: فایل Galex2x-Firefox-0.4.2.zip را از [Releases](https://github.com/GAL0X110/Galex2x/releases) بگیرید و طبق [راهنمای Firefox](firefox/README.md) نصب کنید.
+کاربران Firefox: فایل Galex2x-Firefox-0.4.3.zip را از [Releases](https://github.com/GAL0X110/Galex2x/releases) بگیرید و طبق [راهنمای Firefox](firefox/README.md) نصب کنید.
 
 **۲. باز کردن صفحهٔ افزونه‌ها**
 
@@ -116,7 +116,7 @@
 
 **[عرفان غیوری (efi)](https://github.com/Erfan-Ghayouri)** — بازطراحی رابط کاربری در نسخهٔ ۰٫۴٫۰: پوستهٔ تیره و روشن، زبان فارسی و English، کنترل صدا و چیدمان تازهٔ پلیر؛ اصلاح کلیدهای جهت‌دار و ساخت نسخهٔ Firefox در ۰٫۴٫۱. دمت گرم عرفان ✦
 
-**[Carnoval15](https://github.com/Carnoval15)** — قابل تنظیم‌کردن مدت عقب/جلو در نسخهٔ ۰٫۴٫۲.
+**[Carnoval15](https://github.com/Carnoval15)** — قابل تنظیم‌کردن مدت عقب/جلو در نسخهٔ ۰٫۴٫۲ و پنل یادداشت در نسخهٔ ۰٫۴٫۳.
 
 ---
 
