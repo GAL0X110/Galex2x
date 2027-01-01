@@ -4,7 +4,7 @@ from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from urllib.parse import urlparse,parse_qs
 from playwright.sync_api import sync_playwright
 from reportlab.pdfgen.canvas import Canvas
-apk=zipfile.ZipFile(os.environ.get("TEST_ASSETS") or next(Path('out').glob('Galex*mobile.4.apk')))
+apk=zipfile.ZipFile(os.environ.get("TEST_ASSETS") or next(Path('out').glob('Galex*mobile.5.apk')))
 csp=Path('Player.java').read_text().split('Policy","')[1].split('"')[0]
 tmp=tempfile.TemporaryDirectory()
 os.chdir(tmp.name)

@@ -10,19 +10,8 @@ window.fetch=(input,opts={})=>{
 // END FETCH
 function mobileLabels(){
   $('signin').textContent=I.lang==='fa'?'ورود به سامانه با لینک بالا':'Sign in using the link above';
-  $('aboutVersion').textContent=tr('about.version','0.4.2 Android · 4');
+  $('aboutVersion').textContent=tr('about.version','0.4.3 Android · 5');
 }
-function updateSkipLabels(){
-  for (const id of ['backSkipLabel','forwardSkipLabel']) $(id).textContent=skipSeconds;
-  $('skipSeconds').value=skipSeconds;
-}
-function setSkip(v){
-  skipSeconds=Math.min(MAX_SKIP_SECONDS,Math.max(1,Math.round(+v)||DEFAULT_SKIP_SECONDS));
-  localStorage.setItem(SKIP_SECONDS_KEY,skipSeconds);
-  updateSkipLabels();
-}
-setSkip(localStorage.getItem(SKIP_SECONDS_KEY));
-$('skipSeconds').onchange=e=>setSkip(e.target.value);
 mobileLabels();
 $('signin').onclick=()=>{
   try{

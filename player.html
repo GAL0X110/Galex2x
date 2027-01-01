@@ -98,6 +98,18 @@
         <path d="M14 10.2a4 4 0 0 0-5.7 0l-2.6 2.6a4 4 0 0 0 5.7 5.7l1.2-1.2" />
       </symbol>
       <symbol
+        id="i-notes"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.7"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path d="M5 4.5h14v15H5z" />
+        <path d="M8 9h8M8 12h8M8 15h5" />
+      </symbol>
+      <symbol
         id="i-file"
         viewBox="0 0 24 24"
         fill="none"
@@ -882,11 +894,26 @@
                   <span class="speed-label" data-i18n="speed.label">سرعت پخش</span>
                   <div id="speeds" class="speeds"></div>
                 </div>
-                <button id="saveClass" class="btn btn-ghost save-btn" type="button">
-                  <svg class="ico"><use href="#i-download" /></svg>
-                  <span data-i18n="save.label">ذخیرهٔ آفلاین</span>
-                  <span id="saveSize" class="size-chip"></span>
-                </button>
+                <div class="save-actions">
+                  <button id="saveClass" class="btn btn-ghost save-btn" type="button">
+                    <svg class="ico"><use href="#i-download" /></svg>
+                    <span data-i18n="save.label">ذخیرهٔ آفلاین</span>
+                    <span id="saveSize" class="size-chip"></span>
+                  </button>
+                  <button
+                    id="notesOpenBtn"
+                    class="btn btn-ghost notes-open-btn"
+                    type="button"
+                    hidden
+                    aria-label="باز کردن پنل یادداشت‌ها"
+                    title="باز کردن پنل یادداشت‌ها"
+                    data-i18n-aria="notes.restore"
+                    data-i18n-title="notes.restore"
+                  >
+                    <svg class="ico"><use href="#i-notes" /></svg>
+                    <span data-i18n="notes.open">یادداشت‌ها</span>
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -908,6 +935,82 @@
             </button>
             <span class="save-shimmer" aria-hidden="true"></span>
           </div>
+          <aside id="notesPanel" class="notes-panel" aria-labelledby="notesTitle">
+            <header class="notes-head">
+              <h2 id="notesTitle" data-i18n="notes.title">یادداشت‌ها</h2>
+              <button
+                id="notesToggle"
+                class="icon-btn icon-btn-sm"
+                type="button"
+                aria-expanded="true"
+                aria-controls="notesBody"
+                aria-label="کوچک کردن پنل یادداشت‌ها"
+                title="کوچک کردن پنل یادداشت‌ها"
+                data-i18n-aria="notes.minimize"
+                data-i18n-title="notes.minimize"
+              >
+                <svg class="ico ico-notes-collapse"><use href="#i-shrink" /></svg>
+                <svg class="ico ico-notes-expand"><use href="#i-expand" /></svg>
+                <svg class="ico ico-notes-open"><use href="#i-notes" /></svg>
+              </button>
+            </header>
+            <div id="notesBody" class="notes-body">
+              <div class="notes-toolbar">
+                <label class="notes-font-size">
+                  <span data-i18n="notes.fontSize">اندازهٔ قلم</span>
+                  <select
+                    id="notesFontSize"
+                    aria-label="اندازهٔ قلم"
+                    data-i18n-aria="notes.fontSize"
+                  >
+                    <option value="14">14 px</option>
+                    <option value="16" selected>16 px</option>
+                    <option value="18">18 px</option>
+                    <option value="20">20 px</option>
+                    <option value="24">24 px</option>
+                    <option value="28">28 px</option>
+                    <option value="32">32 px</option>
+                  </select>
+                </label>
+                <button
+                  id="notesBullets"
+                  class="btn btn-ghost notes-bullets"
+                  type="button"
+                  aria-label="فهرست نشانه‌دار"
+                  title="فهرست نشانه‌دار"
+                  data-i18n-aria="notes.bullets"
+                  data-i18n-title="notes.bullets"
+                >
+                  <svg
+                    class="ico"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.7"
+                    stroke-linecap="round"
+                  >
+                    <circle cx="5" cy="6" r="1" />
+                    <circle cx="5" cy="12" r="1" />
+                    <circle cx="5" cy="18" r="1" />
+                    <path d="M10 6h10M10 12h10M10 18h10" />
+                  </svg>
+                  <span data-i18n="notes.bullets">فهرست نشانه‌دار</span>
+                </button>
+              </div>
+              <div
+                id="notesEditor"
+                class="notes-editor"
+                contenteditable="true"
+                role="textbox"
+                aria-multiline="true"
+                aria-label="ویرایشگر یادداشت‌ها"
+                data-i18n-aria="notes.editor"
+                data-i18n-placeholder="notes.placeholder"
+                spellcheck="true"
+                dir="auto"
+              ></div>
+            </div>
+          </aside>
         </section>
       </main>
 
@@ -1001,7 +1104,8 @@
             <span>Galex2x</span><span class="muted" id="aboutVersion">نسخهٔ ۴</span>
           </div>
           <p class="about-text" data-i18n="about.text">
-            صدا، اسلاید و وایت‌بورد استاد، همگام با کلاس ضبط‌شده؛ بدون سرور و کاملاً روی همین مرورگر.
+            صدا، اسلاید و وایت‌بورد استاد، همگام با کلاس ضبط‌شده؛ بدون سرور و کاملاً روی همین
+            مرورگر.
           </p>
         </div>
       </div>

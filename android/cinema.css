@@ -48,3 +48,14 @@ body.movie .main{padding:0}
  background:#171719dc;color:#ffe19b;padding:3px 10px;border-radius:12px;
  font-size:12px;line-height:1.5;white-space:nowrap;pointer-events:none;visibility:visible
 }
+
+/* Keep notes reachable even when immersive playback hides the save row. */
+.movie #player{display:flex;flex-direction:column}
+.movie #notesPanel{position:absolute;inset:0 0 0 auto;width:min(360px,90vw);background:var(--surface-solid);z-index:32;overflow:auto}
+.movie #notesPanel.is-collapsed{display:flex;inset:8px 8px auto auto;width:44px;height:44px;padding:0;align-items:center;justify-content:center}
+.movie #notesPanel.is-collapsed .notes-head{padding:0;min-height:0;border:0}
+.movie.quiet #notesPanel.is-collapsed{visibility:hidden}
+#notesToggle{width:44px;height:44px}
+#notesEditor{min-height:85px;overflow:auto;user-select:text;-webkit-user-select:text}
+#notesPanel:not(.is-collapsed){overflow:auto}
+#notesPanel .notes-toolbar{flex-wrap:wrap}

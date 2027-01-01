@@ -1299,14 +1299,105 @@ $('seek').addEventListener('input', (e) => {
 });
 $('seek').addEventListener('pointermove', (e) => updateSeekTip(e.clientX));
 $('seek').addEventListener('pointerleave', () => updateSeekTip());
+
+function setNotesCollapsed(collapsed) {
+  $('player').classList.toggle('notes-collapsed', collapsed);
+  $('notesPanel').classList.toggle('is-collapsed', collapsed);
+  const toggle = $('notesToggle');
+  const label = tr(collapsed ? 'notes.restore' : 'notes.minimize');
+  toggle.setAttribute('aria-expanded', String(!collapsed));
+  toggle.setAttribute('aria-label', label);
+  toggle.title = label;
+  $('notesOpenBtn').hidden = !collapsed || window.matchMedia('(max-width: 760px)').matches;
+}
+
+setNotesCollapsed(window.matchMedia('(max-width: 760px)').matches);
+$('notesToggle').addEventListener('click', () =>
+  setNotesCollapsed(!$('notesPanel').classList.contains('is-collapsed')),
+);
+$('notesOpenBtn').addEventListener('click', () => setNotesCollapsed(false));
+window
+  .matchMedia('(max-width: 760px)')
+  .addEventListener('change', () =>
+    setNotesCollapsed($('notesPanel').classList.contains('is-collapsed')),
+  );
+$('notesFontSize').addEventListener('change', (e) => {
+  $('notesEditor').style.fontSize = e.target.value + 'px';
+});
+$('notesBullets').addEventListener('mousedown', (e) => e.preventDefault());
+$('notesBullets').addEventListener('click', () => {
+  $('notesEditor').focus();
+  document.execCommand('insertUnorderedList');
+});
+
 document.addEventListener('keydown', (e) => {
-  if ($('player').hidden || S.capturing || e.target.tagName === 'INPUT') return;
+  if (
+    $('player').hidden ||
+    S.capturing ||
+    e.target.tagName === 'INPUT' ||
+    $('notesPanel').contains(e.target)
+  )
+    return;
   if (!$('settings').hidden) return;
   if (e.code === 'Space') {
     e.preventDefault();
     $('play').click();
   } else if (e.code === 'ArrowLeft') playAt(currentTime() - skipSeconds, S.playing);
   else if (e.code === 'ArrowRight') playAt(currentTime() + skipSeconds, S.playing);
+});
+
+function updateSkipLabels() {
+  const localizedSeconds = num(skipSeconds);
+  const iconFontSize = Math.max(4, 7.6 - Math.max(0, localizedSeconds.length - 2) * 1.2);
+  for (const id of ['backSkipLabel', 'forwardSkipLabel']) {
+    const label = $(id);
+    label.textContent = localizedSeconds;
+    label.setAttribute('font-size', String(iconFontSize));
+  }
+  $('back15').setAttribute('aria-label', tr('aria.back', localizedSeconds));
+  $('back15').title = tr('aria.back', localizedSeconds);
+  $('fwd15').setAttribute('aria-label', tr('aria.forward', localizedSeconds));
+  $('fwd15').title = tr('aria.forward', localizedSeconds);
+  $('footJumpLabel').textContent = tr('foot.jump', localizedSeconds);
+  $('shortcutJumpLabel').textContent = tr('shortcut.jump', localizedSeconds);
+}
+
+function setSkipSeconds(value, persist = true) {
+  if (!Number.isFinite(value)) return false;
+  skipSeconds = Math.round(Math.min(MAX_SKIP_SECONDS, Math.max(1, value)));
+  $('skipSeconds').value = String(skipSeconds);
+  updateSkipLabels();
+  if (persist) {
+    try {
+      localStorage.setItem(SKIP_SECONDS_KEY, String(skipSeconds));
+    } catch (e) {
+      /* private mode */
+    }
+  }
+  return true;
+}
+
+let savedSkipSeconds = null;
+try {
+  savedSkipSeconds = Number(localStorage.getItem(SKIP_SECONDS_KEY));
+} catch (e) {
+  /* ignore */
+}
+if (
+  Number.isInteger(savedSkipSeconds) &&
+  savedSkipSeconds >= 1 &&
+  savedSkipSeconds <= MAX_SKIP_SECONDS
+)
+  setSkipSeconds(savedSkipSeconds, false);
+else setSkipSeconds(DEFAULT_SKIP_SECONDS, false);
+
+$('skipSeconds').addEventListener('change', (e) => {
+  const input = e.target;
+  if (!input.value.trim()) {
+    setSkipSeconds(skipSeconds, false);
+    return;
+  }
+  setSkipSeconds(Number(input.value));
 });
 
 for (const sp of SPEEDS) {
@@ -1998,6 +2089,7 @@ function applyLanguage() {
   syncVolumeUI();
   updateSpeedLabels();
   updateSkipLabels();
+  setNotesCollapsed($('notesPanel').classList.contains('is-collapsed'));
   if (loadingMsg) setLoading(loadingMsg.key, ...loadingMsg.args);
   if (!$('player').hidden && S.info) updateUI(currentTime());
   if (IS_EXT) {

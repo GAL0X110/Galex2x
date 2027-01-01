@@ -132,8 +132,7 @@ body {
   font-size: 14.5px;
   line-height: 1.9;
   color: var(--text);
-  background:
-    radial-gradient(1100px 700px at 88% -12%, rgba(246, 206, 8, 0.14), transparent 62%),
+  background: radial-gradient(1100px 700px at 88% -12%, rgba(246, 206, 8, 0.14), transparent 62%),
     radial-gradient(900px 620px at -8% 8%, rgba(240, 167, 46, 0.1), transparent 58%), var(--bg);
   background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
@@ -141,8 +140,7 @@ body {
 }
 
 [data-theme='light'] body {
-  background:
-    radial-gradient(1100px 700px at 88% -12%, rgba(199, 145, 8, 0.12), transparent 62%),
+  background: radial-gradient(1100px 700px at 88% -12%, rgba(199, 145, 8, 0.12), transparent 62%),
     radial-gradient(900px 620px at -8% 8%, rgba(224, 165, 13, 0.1), transparent 58%), var(--bg);
 }
 
@@ -759,8 +757,8 @@ a {
   margin-top: 18px;
   padding: 22px;
   border-radius: var(--r-xl);
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.012)), var(--surface);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.012)),
+    var(--surface);
   border: 1px solid var(--border);
   box-shadow:
     var(--shadow-1),
@@ -1089,15 +1087,149 @@ body.is-loading .hint {
 .player {
   flex: 1;
   min-height: 0;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 320px);
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  column-gap: 12px;
+  row-gap: 0;
   width: 100%;
   max-width: 1440px;
   margin-inline: auto;
   animation: rise 0.5s var(--ease-out) both;
 }
 
+.player.notes-collapsed {
+  grid-template-columns: minmax(0, 1fr);
+}
+.notes-panel {
+  grid-column: 2;
+  grid-row: 1 / span 3;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow:
+    var(--shadow-1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+.notes-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 36px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.notes-head h2 {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+.notes-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding-top: 12px;
+}
+.notes-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.notes-font-size {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  font-size: 11.5px;
+}
+.notes-font-size select {
+  min-width: 72px;
+  height: 34px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+}
+.notes-bullets {
+  height: 34px;
+  gap: 6px;
+  padding-inline: 9px;
+  font-size: 11.5px;
+}
+.notes-bullets .ico {
+  width: 16px;
+  height: 16px;
+}
+.notes-editor {
+  flex: 1;
+  min-height: 100px;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  outline: none;
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: 'Vazirmatn', 'Segoe UI', Tahoma, system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.9;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.notes-editor:focus {
+  border-color: var(--border-strong);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.notes-editor:empty::before {
+  content: attr(placeholder);
+  color: var(--text-3);
+  pointer-events: none;
+}
+.notes-editor ul {
+  margin-block: 0.5em;
+  padding-inline-start: 22px;
+  list-style: disc;
+}
+.notes-panel.is-collapsed {
+  display: none;
+}
+.notes-panel.is-collapsed .notes-head h2,
+.notes-panel.is-collapsed .notes-body,
+.notes-panel .ico-notes-expand,
+.notes-panel .ico-notes-open {
+  display: none;
+}
+.notes-panel.is-collapsed .ico-notes-expand {
+  display: block;
+}
+.notes-panel.is-collapsed .ico-notes-collapse {
+  display: none;
+}
+.save-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.notes-open-btn {
+  flex: none;
+}
+
 .stage-shell {
+  grid-column: 1;
+  grid-row: 1;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -1123,8 +1255,8 @@ body.is-loading .hint {
   aspect-ratio: var(--ar, 4 / 3);
   border-radius: 15px;
   overflow: hidden;
-  background:
-    radial-gradient(120% 90% at 50% 0%, rgba(246, 206, 8, 0.05), transparent 60%), var(--stage-bg);
+  background: radial-gradient(120% 90% at 50% 0%, rgba(246, 206, 8, 0.05), transparent 60%),
+    var(--stage-bg);
   box-shadow: inset 0 0 0 1px var(--stage-ring);
 }
 
@@ -1237,6 +1369,8 @@ body.is-loading .hint {
 
 /* ------------------------------------------------------------- transport */
 .transport {
+  grid-column: 1;
+  grid-row: 2;
   container-type: inline-size;
   flex: none;
   margin-top: 12px;
@@ -1668,6 +1802,8 @@ body.is-loading .hint {
 
 /* ---------------------------------------------------------- save + notes */
 .save-row {
+  grid-column: 1;
+  grid-row: 3;
   position: relative;
   display: flex;
   align-items: center;
@@ -2288,6 +2424,43 @@ body.is-player .foot {
   .transport {
     padding: 12px 12px 8px;
   }
+  .player {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+  }
+  .notes-panel {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    z-index: 8;
+    width: min(320px, calc(100% - 48px));
+    background: var(--surface-solid);
+  }
+  .notes-panel.is-collapsed {
+    display: flex;
+    inset-block: 8px auto;
+    width: 44px;
+    height: 44px;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border-radius: 12px;
+  }
+  .notes-panel.is-collapsed .notes-head {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+  }
+  .notes-panel.is-collapsed .ico-notes-expand {
+    display: none;
+  }
+  .notes-panel.is-collapsed .ico-notes-open {
+    display: block;
+  }
 }
 
 /* Medium transport: the three-button group stays centred, the side groups
@@ -2320,7 +2493,7 @@ body.is-player .foot {
     justify-self: start;
     margin: 0;
   }
-  .save-btn {
+  .save-actions {
     grid-area: save;
     justify-self: end;
   }
@@ -2356,9 +2529,12 @@ body.is-player .foot {
   .trim-switch {
     justify-self: end;
   }
-  .save-btn {
+  .save-actions {
     justify-self: stretch;
     width: 100%;
+  }
+  .save-btn {
+    flex: 1;
   }
 }
 
