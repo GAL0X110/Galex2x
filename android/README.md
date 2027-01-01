@@ -13,7 +13,7 @@ Use Java 21, Python 3, zip, unzip, openssl and a writable SDK directory outside 
 * Save https://repo.maven.apache.org/maven2/org/eclipse/jdt/ecj/3.38.0/ecj-3.38.0.jar as ecj.jar
 * Save https://github.com/GAL0X110/Galex2x/releases/download/v0.4.2/Galex2x-Chrome-0.4.2.zip as ext.zip. Its digest is checked before extracting the omitted WASM, icons and font files.
 
-Run bash build.sh in android. Output is out/Galex2x-0.4.2-mobile.2.apk. Keep the generated SDK/test.p12 and SDK/pass private. A new key cannot update a previous installation signed with another key.
+Run bash build.sh in android. Output is out/Galex2x-0.4.2-mobile.3.apk. Keep the generated SDK/test.p12 and SDK/pass private. A new key cannot update a previous installation signed with another key.
 
 ## Design and limits
 
@@ -30,3 +30,13 @@ Run python test.py after building with CHROME set to a Chrome executable, plus P
 Landscape enters immersive playback automatically. Tap to reveal transport controls. They stay visible when paused. Android Back or the corner control leaves immersive mode without closing playback. Portrait restores the full toolbar. The controls drive the same media element throughout.
 
 The Android network endpoint validates each redirect before returning PDF data. The Presenter driver also looks inside same-origin frames and checks readiness independently of remaining page requests. The first stage can start playback while later stages prepare. Tap the local slide diagnostics disclosure outside immersive mode for a bounded list of request statuses, slide/build positions and render outcomes. AUTH and HTTP 401/403 require university access. LOADING indicates a missing Presenter view, SEEK a position that was not reached, CAPTURE a failed composite, and RENDER a PDF rendering failure. Sign in and Retry are explicit actions. Logs remain in the current player and never include addresses, cookies, file names or page content.
+
+## Mobile build 3
+
+The normal path for supported Presenter projects now reads the published project data as literal values. It draws raster layers and basic solid fills on the recording timeline, including entrance and exit visibility. It uses the same HTTPS origin and cookie handling as the recording. No remote script runs in the player. DIRECT followed by READY indicates a decoded stage. The less common unsupported layouts use the separate unprivileged Presenter view. A permission denial stops retrieval.
+
+Playback loads only requested stages. Seeking supersedes an obsolete request. Offline export requests the other recorded stages, with cancellation. Images and project records stay in memory. The test suite also requires Pillow.
+
+Diagnostics show INDEX, PROJECT and LAYERS while the page, table and images load. WV indicates the isolated fallback. NAV, START, VISIBLE, FINISHED and DOM report navigation and readiness. RESOURCE or WEB include only the status code. SUPERSEDED records a change of playback position. SAVE_CANCEL indicates an explicit export cancellation. No separate skip or black preview panel is required.
+
+Limitations include complex vector effects, continuous transitions, embedded Presenter video and layouts without the expected public data files. Direct stage rendering approximates animation by the visible layers at recorded build positions. System WebView version, memory limits and the university server can affect playback.

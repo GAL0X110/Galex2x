@@ -23,8 +23,6 @@ edit('player.js','else await startFromZip(await fetchZip(zip));',"""else {
       toast(I.lang==='fa'?'دریافت کامل فایل ضبط':'Downloading the full recording','info');
       await startFromZip(await fetchZip(zip));
     }""")
-edit('player.js','S.liveDeck = IS_EXT',"""if (!offline && S.host) await mobileSlides();
-  S.liveDeck = IS_EXT""")
 edit('player.js','    offline ||','    ANDROID || offline ||')
 edit('player.js','const image = S.slideImgs[ct]?.[st.slide];','const image = S.slideImgs[key] || S.slideImgs[ct]?.[st.slide];')
 edit('player.js','async function downloadClass(file, filename, signal) {','''async function downloadClass(file, filename, signal) {
@@ -80,14 +78,9 @@ edit('lib/deck.js','deckDriver();',Path('../../frames.js').read_text())
 edit('lib/deck.js',"window.__galexDeck || !location.pathname.includes('/output/index.htm')","window.__galexDeck")
 edit('player.js',"document.body.classList.add('is-player');","document.body.classList.add('is-player');\n  cinema(landscape.matches);")
 with open('player.css','a') as f:f.write('\n'+Path('../../cinema.css').read_text())
-# Do not delay audio for every later slide. Wait for the first attempted stage.
-edit('player.js','if (!offline && S.host) await mobileSlides();',"""if (!offline && S.host) {
-    await new Promise(done=>{
-      setTimeout(done,5000);
-      slideTask=mobileSlides(done).catch(()=>slideFailure('PPT',0,0,'SCRIPT',mobileSlides)).finally(done);
-    });
-  }""")
-edit('player.js','    files = new Map(S.savedFiles);','    if(slideTask)await untilCancelled(slideTask,signal);\n    files = new Map(S.savedFiles);')
+Path("assets.js").write_text(Path("../../assets.js").read_text())
+edit('player.js','    const shot = S.slideImgs[stageKey(st)]', '    needSlide(st);\n    const shot = S.slideImgs[stageKey(st)]')
+edit('player.js','    files = new Map(S.savedFiles);','    await fillOffline(signal);\n    signal.throwIfAborted();\n    files = new Map(S.savedFiles);')
 # Avoid the wrong aspect ratio between consecutive screen frames.
 edit('player.js',"      setStageRatio('16 / 9', 16 / 9);","      if(scr.naturalWidth)fitPicture();")
 edit('lib/deck.js','    for (const layer of root.querySelectorAll', '    let drawn=0;\n    for (const layer of root.querySelectorAll')

@@ -43,7 +43,6 @@ public class Player extends Activity {
         }
         root=new FrameLayout(this);
         setContentView(root);
-        root.addOnLayoutChangeListener((v,l,t,r,bottom,ol,ot,or,ob)->scalePresenter());
         player=web();
         root.addView(player);
         player.setBackgroundColor(0xff171717);
@@ -137,7 +136,6 @@ public class Player extends Activity {
         @JavascriptInterface public void stage(String url,int slide,double ms,int id){
             runOnUiThread(()->capture(url,slide,ms,id));
         }
-        @JavascriptInterface public void presenter(){runOnUiThread(()->showPresenter());}
         @JavascriptInterface public void release(){runOnUiThread(()->dropDeck());}
     }
     boolean closeFile(boolean ok){
@@ -179,30 +177,12 @@ public class Player extends Activity {
         root.removeView(panel);panel.removeView(login);login.destroy();login=null;
     }
     String presentation, deckError;
-    Button deckReturn;
-    void hidePresenter(){
-        if(deckReturn==null)return;
-        root.removeView(deckReturn);deckReturn=null;
-        if(deck!=null){deck.setScaleX(1);deck.setScaleY(1);deck.setTranslationX(0);deck.setTranslationY(0);}
-        player.bringToFront();
-    }
-    void showPresenter(){
-        if(deck==null||deckReturn!=null||login!=null)return;
-        js("window.mobilePause?.()");
-        deckReturn=new Button(this);
-        deckReturn.setText("بازگشت به پخش  •  Return");
-        deckReturn.setOnClickListener(v->hidePresenter());
-        deck.bringToFront();
-        root.addView(deckReturn,new FrameLayout.LayoutParams(-1,-2));
-        deckReturn.post(()->scalePresenter());
-    }
-    void scalePresenter(){
-        if(deck==null||deckReturn==null)return;
-        int top=deckReturn.getHeight();
-        float scale=Math.min(root.getWidth()/1011f,(root.getHeight()-top)/800f);
-        deck.setPivotX(0);deck.setPivotY(0);deck.setScaleX(scale);deck.setScaleY(scale);
-        deck.setTranslationX((root.getWidth()-1011*scale)/2);
-        deck.setTranslationY(top);
+    String lastDeckState="";
+    void state(String code){
+        if(activeJob!=0&&!lastDeckState.equals(code)){
+            lastDeckState=code;
+            js("window.nativeDeckStatus?.("+activeJob+","+org.json.JSONObject.quote(code)+")");
+        }
     }
     int activeJob;
     void failStage(int id,String code){
@@ -210,7 +190,7 @@ public class Player extends Activity {
         reply(id,org.json.JSONObject.quote(code));
     }
     void dropDeck(){
-        hidePresenter();
+        activeJob=0;
         if(deck!=null){root.removeView(deck);deck.destroy();deck=null;}
     }
     void capture(String url,int slide,double ms,int id){
@@ -229,12 +209,43 @@ public class Player extends Activity {
             ds.setUserAgentString(ua);
             deck.setInitialScale(100);
             root.addView(deck,0,new FrameLayout.LayoutParams(1011,800));
+            deck.setBackgroundColor(0xffffffff);
+            deck.setWebChromeClient(new WebChromeClient(){
+                public boolean onConsoleMessage(ConsoleMessage msg){
+                    if(msg.messageLevel()==ConsoleMessage.MessageLevel.ERROR)state("JS_ERROR");
+                    return true;
+                }
+            });
             deck.setWebViewClient(new Remote(){
+                public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){
+                    boolean blocked=super.shouldOverrideUrlLoading(v,r);
+                    if(v==deck&&r.isForMainFrame()){
+                        state(blocked?"BLOCKED":"REDIRECT");if(blocked)deckError="BLOCKED";
+                    }
+                    return blocked;
+                }
+                public void onPageStarted(WebView v,String u,android.graphics.Bitmap b){
+                    if(v==deck)state("START");
+                }
+                public void onPageCommitVisible(WebView v,String u){
+                    if(v==deck)state("VISIBLE");
+                }
+                public void onPageFinished(WebView v,String u){
+                    if(v==deck)state("FINISHED");
+                }
+                public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail detail){
+                    if(deck==v){failStage(activeJob,"RENDER");dropDeck();}
+                    return true;
+                }
                 public void onReceivedHttpError(WebView v,WebResourceRequest r,WebResourceResponse resp){
-                    if(v==deck&&r.isForMainFrame())deckError="HTTP "+resp.getStatusCode();
+                    if(v!=deck)return;
+                    if(r.isForMainFrame())deckError="HTTP "+resp.getStatusCode();
+                    else state("RESOURCE "+resp.getStatusCode());
                 }
                 public void onReceivedError(WebView v,WebResourceRequest r,WebResourceError err){
-                    if(v==deck&&r.isForMainFrame())deckError="NETWORK";
+                    if(v!=deck)return;
+                    if(r.isForMainFrame())deckError=err.getErrorCode()==ERROR_FAILED_SSL_HANDSHAKE?"TLS":"WEB "+err.getErrorCode();
+                    else state("RESOURCE "+err.getErrorCode());
                 }
             });
             deck.loadUrl(url);
@@ -242,17 +253,13 @@ public class Player extends Activity {
         if(driver==null)try(InputStream in=getAssets().open("lib/deck.js")){
             try(Scanner sc=new Scanner(in,"UTF-8")){driver=sc.useDelimiter("\\A").next();}
         }catch(Exception e){reply(id,"null");return;}
-        activeJob=id;poll(deck,slide,ms,id,580,"LOADING");
+        activeJob=id;state("NAV");poll(deck,slide,ms,id,580,"LOADING");
     }
     void poll(WebView v,int slide,double ms,int id,int left,String state){
         if(v!=deck||id!=activeJob)return;
-        if(deckReturn!=null){
-            player.postDelayed(()->poll(v,slide,ms,id,left-1,state),220);
-            return;
-        }
         if(deckError!=null){failStage(id,deckError);return;}
         if(left<=0){failStage(id,state);return;}
-        if(origin.isEmpty()||!origin.equals(host(v.getUrl()))){
+        if(v.getUrl()==null||origin.isEmpty()||!origin.equals(host(v.getUrl()))){
             player.postDelayed(()->poll(v,slide,ms,id,left-1,state),220);
             return;
         }
@@ -276,13 +283,13 @@ public class Player extends Activity {
                 activeJob=0;
                 reply(id,org.json.JSONObject.quote(value));return;
             }
+            if(value.equals("SEEK"))state("DOM");
             String next=value.equals("SEEK")?"SEEK":value.equals("LOADING")?"LOADING":"SCRIPT";
             player.postDelayed(()->poll(v,slide,ms,id,left-1,next),220);
         });
     }
     public void onBackPressed(){
-        if(deckReturn!=null)hidePresenter();
-        else if(login!=null)dismissLogin();
+        if(login!=null)dismissLogin();
         else if(full)js("window.exitCinema()");
         else super.onBackPressed();
     }

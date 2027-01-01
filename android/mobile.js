@@ -10,7 +10,7 @@ window.fetch=(input,opts={})=>{
 // END FETCH
 function mobileLabels(){
   $('signin').textContent=I.lang==='fa'?'ورود به سامانه با لینک بالا':'Sign in using the link above';
-  $('aboutVersion').textContent=tr('about.version','0.4.2 Android · 2');
+  $('aboutVersion').textContent=tr('about.version','0.4.2 Android · 3');
 }
 function updateSkipLabels(){
   for (const id of ['backSkipLabel','forwardSkipLabel']) $(id).textContent=skipSeconds;
@@ -43,10 +43,10 @@ const notice=document.createElement('div');
 notice.className='slideNotice';
 notice.setAttribute('role','status');
 $('player').prepend(notice,slideLog);
-let preparing=false, failures=[];
+let failures=[];
 function traceSlide(kind,slide,ms,code){
   summary.textContent=I.lang==='fa'?'گزارش محلی اسلایدها':'Local slide diagnostics';
-  const safe=/^(HTTP [0-9]{3}|READY|OPEN|AUTH|MISSING|RENDER|CAPTURE|INVALID|LOADING|SEEK|NETWORK|PATH|SCRIPT|SKIP|TIMEOUT)$/.test(code)?code:'INVALID';
+  const safe=validCode(code);
   trace.textContent=(trace.textContent+kind+' '+(Number(slide)+1)+' · '+Number(ms)+'ms · '+safe+'\n').split('\n').slice(-101).join('\n');
 }
 function slideFailure(kind,slide,ms,code,retry){
@@ -69,76 +69,149 @@ function renderFailure(){
   }
   if(S.host)button(fa?'ورود به سامانه':'Sign in',()=>$('signin').click());
   button(fa?'تلاش دوباره':'Retry',async()=>{
-    if(preparing)return;
+
     failures=failures.filter(f=>f.kind!==kind);
     renderFailure();
     await retry();
   });
 }
-let slideTask;
-async function mobileSlides(firstReady=()=>{}){
-  if(preparing)return;
-  let count=0,active=0;
-  const todo=[...S.saveDocs].filter(([ct])=>!S.info.docs[ct].pdf);
-  const total=todo.reduce((n,[,items])=>n+items.size,0);
-  if(!total)return;
-  preparing=true;
-  const bar=document.createElement('button');
-  bar.className='btn btn-primary stageWait';
-  const manual=document.createElement('button');
-  manual.className='btn stageWait';
-  manual.textContent=I.lang==='fa'?'نمایش پنجرهٔ پاورپوینت':'Show Presenter';
-  manual.onclick=()=>ANDROID.presenter();
-  $('player').prepend(bar,manual);
-  let stop=false;
-  bar.onclick=()=>{
-    stop=true;bar.disabled=true;ANDROID.release();
-    if(active)window.__galexCb(active,'SKIP');
-  };
+import {createRenderer} from './assets.js';
+const renderLayers=createRenderer();
+let requested='',job,saveStages=false;
+const blocked=new Set();
+const waitLine=document.createElement('div');
+waitLine.className='stageWait';
+waitLine.setAttribute('role','status');
+waitLine.hidden=true;
+$('player').prepend(waitLine);
+function validCode(c){
+  return /^(?:HTTP [0-9]{3}|READY|OPEN|AUTH|MISSING|RENDER|CAPTURE|INVALID|LOADING|SEEK|NETWORK|PATH|SCRIPT|TIMEOUT|INDEX|PROJECT|LAYERS|FORMAT|EMPTY|ROUTE|NATIVE|SUPERSEDED|SAVE_CANCEL|CACHED|NAV|VISIBLE|START|REDIRECT|BLOCKED|TLS|RESOURCE [0-9-]{1,4}|WEB [0-9-]{1,4}|JS_ERROR|DIRECT|FINISHED|DOM)$/i.test(c)?c:'INVALID';
+}
+window.nativeDeckStatus=(id,code)=>{
+  if(job?.nativeId===id)traceSlide('WV',job.st.slide,job.st.animMs,validCode(code));
+};
+async function fromView(url,st,task){
+  const pending=bridgeCall('stage',url.href,st.slide,st.animMs||0);
+  task.nativeId=bridgeSeq;
+  const stop=()=>{ANDROID.release();window.__galexCb(task.nativeId,'SUPERSEDED')};
+  const timer=setTimeout(()=>{ANDROID.release();window.__galexCb(task.nativeId,'TIMEOUT')},145000);
+  task.controller.signal.addEventListener('abort',stop);
   try{
-    for(const [ct,items] of todo){
-      const paths=S.info.docs[ct].presenterPaths||[];
-      const queue=new Map(items);
-      while(queue.size){
-        const wanted=stageKey(stateAt(S.snaps,trimToOrig(S.iv,currentTime())));
-        const key=queue.has(wanted)?wanted:queue.keys().next().value;
-        const st=queue.get(key);queue.delete(key);
-        if(stop)return;
-        count++;
-        if(S.slideImgs[key])continue;
-        bar.textContent=(I.lang==='fa'?'رد کردن آماده‌سازی اسلایدها':'Skip slide preparation')+' · '+count+' / '+total;
-        let code='PATH';
-        for(const path of paths){
-          const url=new URL(path,S.host);
-          if(url.origin!==S.host||url.protocol!=='https:')continue;
-          if(S.session)url.searchParams.set('session',S.session);
-          const pending=bridgeCall('stage',url.href,st.slide,st.animMs||0);
-          active=bridgeSeq;
-          const timer=setTimeout(()=>{ANDROID.release();window.__galexCb(active,'TIMEOUT')},145000);
-          let result;
-          try{result=await pending;}finally{clearTimeout(timer);active=0;}
-          if(typeof result==='string'&&result.startsWith('data:image/jpeg;base64,')){
-            try{
-              const blob=await (await fetch(result)).blob();
-              const bitmap=await createImageBitmap(blob);bitmap.close();
-              S.slideImgs[key]=URL.createObjectURL(blob);
-              traceSlide('PPT',st.slide,st.animMs,'READY');
-              S.lastVisualKey='';
-              updateUI(currentTime());
-              break;
-            }catch{code='INVALID';}
-          }else code=/^(HTTP [0-9]{3}|AUTH|CAPTURE|INVALID|LOADING|SEEK|NETWORK|PATH|SCRIPT|SKIP|TIMEOUT)$/.test(result)?result:'INVALID';
-          traceSlide('PPT',st.slide,st.animMs,code);
-          if(stop||['AUTH','HTTP 401','HTTP 403'].includes(code))break;
-        }
-        firstReady();
-        if(!S.slideImgs[key]){
-          slideFailure('PPT',st.slide,st.animMs,code,mobileSlides);
-          if(code!=='CAPTURE')break;
-        }
-      }
+    const value=await pending;
+    if(typeof value!=='string'||!value.startsWith('data:image/jpeg;base64,'))throw Error(validCode(value));
+    const blob=await(await fetch(value)).blob();
+    const bitmap=await createImageBitmap(blob);bitmap.close();
+    return URL.createObjectURL(blob);
+  }finally{
+    clearTimeout(timer);
+    task.controller.signal.removeEventListener('abort',stop);
+    task.nativeId=null;
+  }
+}
+function displayWait(st,code){
+  if(job?.st!==st||stageKey(st)!==requested)return;
+  const fa=I.lang==='fa';
+  const names={INDEX:['صفحه','page'],PROJECT:['ساختار','layout'],LAYERS:['تصاویر','images'],NATIVE:['نمایشگر','Presenter']};
+  waitLine.textContent=(fa?'آماده‌سازی اسلاید ':'Loading slide ')+(st.slide+1)+' · '+(names[code]?.[fa?0:1]||code);
+  waitLine.hidden=false;
+}
+async function obtain(task){
+  const {st,controller}=task,signal=controller.signal;
+  let code='PATH';
+  const note=c=>{traceSlide('PPT',st.slide,st.animMs,c);displayWait(st,c)};
+  for(const path of S.info.docs[st.ct].presenterPaths||[]){
+    const url=new URL(path,S.host);
+    if(url.origin!==S.host||url.protocol!=='https:')continue;
+    if(S.session)url.searchParams.set('session',S.session);
+    try{
+      const result=await renderLayers(url,st.slide,st.animMs,signal,note);
+      signal.throwIfAborted();note('DIRECT');
+      return result;
+    }catch(e){
+      signal.throwIfAborted();
+      code=validCode(e.message);note(code);
+      if(code==='AUTH')throw e;
     }
-  }finally{preparing=false;bar.remove();manual.remove();ANDROID.release();}
+    note('NATIVE');
+    try{return await fromView(url,st,task)}
+    catch(e){
+      signal.throwIfAborted();
+      code=validCode(e.message);
+      if(['AUTH','HTTP 401','HTTP 403'].includes(code))throw e;
+    }
+  }
+  throw Error(code);
+}
+function fetchStage(st){
+  const key=stageKey(st);
+  if(S.slideImgs[key]||blocked.has(key))return Promise.resolve();
+  if(job?.key===key)return job.promise;
+  job?.controller.abort();
+  const task=job={key,st,controller:new AbortController()};
+  task.promise=(async()=>{
+    try{
+      const result=await obtain(task);
+      if(job!==task||task.controller.signal.aborted)return;
+      S.slideImgs[key]=result;
+      traceSlide('PPT',st.slide,st.animMs,'READY');
+      if(requested===key){
+        S.lastVisualKey='';updateUI(currentTime());
+      }
+    }catch(e){
+      if(task.controller.signal.aborted){
+        traceSlide('PPT',st.slide,st.animMs,task.saving?'SAVE_CANCEL':'SUPERSEDED');
+        return;
+      }
+      blocked.add(key);
+      const code=validCode(e.message);
+      if(requested===key)slideFailure('PPT',st.slide,st.animMs,code,()=>{blocked.delete(key);return fetchStage(st)});
+      else traceSlide('PPT',st.slide,st.animMs,code);
+    }finally{
+      if(job===task){job=null;waitLine.hidden=true;}
+    }
+  })();
+  return task.promise;
+}
+function needSlide(st){
+  if(!S.host||S.offline||!S.info.docs[st.ct]||S.info.docs[st.ct].pdf)return;
+  const key=stageKey(st);
+  if(requested!==key){
+    requested=key;
+    failures=failures.filter(x=>x.kind!=='PPT');renderFailure();
+    waitLine.hidden=true;
+    if(job&&!job.saving&&job.key!==key)job.controller.abort();
+  }
+  if(!S.slideImgs[key]&&!saveStages)fetchStage(st);
+}
+async function fillOffline(signal){
+  if(!S.host||S.offline)return;
+  const seen=new Set();
+  const todo=[];
+  for(const st of S.snaps){
+    const key=stageKey(st);
+    if(S.info.docs[st.ct]&&!S.info.docs[st.ct].pdf&&!seen.has(key)&&!S.slideImgs[key])todo.push(st);
+    seen.add(key);
+  }
+  if(!todo.length)return;
+  saveStages=true;
+  const stop=()=>{if(job?.saving)job.controller.abort()};
+  signal.addEventListener('abort',stop);
+  const denied=new Set();
+  try{
+    for(const [i,st] of todo.entries()){
+      signal.throwIfAborted();
+      if(denied.has(st.ct))continue;
+      setSaveStatus('save.part','busy',i+1,todo.length);
+      const pending=fetchStage(st);
+      if(job)job.saving=true;
+      await pending;
+      if(!S.slideImgs[stageKey(st)])denied.add(st.ct);
+    }
+  }finally{
+    signal.removeEventListener('abort',stop);saveStages=false;
+    const current=stateAt(S.snaps,trimToOrig(S.iv,currentTime()));
+    needSlide(current);
+  }
 }
 async function exportMobile(file,name,signal){
   const result=await bridgeCall('create',name);

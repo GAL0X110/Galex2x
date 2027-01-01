@@ -4,7 +4,7 @@ from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from urllib.parse import urlparse,parse_qs
 from playwright.sync_api import sync_playwright
 from reportlab.pdfgen.canvas import Canvas
-apk=zipfile.ZipFile(next(Path('out').glob('Galex*mobile.2.apk')))
+apk=zipfile.ZipFile(next(Path('out').glob('Galex*mobile.3.apk')))
 csp=Path('Player.java').read_text().split('Policy","')[1].split('"')[0]
 tmp=tempfile.TemporaryDirectory()
 os.chdir(tmp.name)
@@ -36,6 +36,16 @@ with zipfile.ZipFile('remote.zip') as src,zipfile.ZipFile('ppt.zip','w') as dst:
             data=('<r>'+event(0,'setContentSo','ctID','A')+event(0,'setPptLoaderSo','slideIndex',6)+event(4000,'setPptLoaderSo','animationState','0_5000')+'</r>').encode()
         dst.writestr(path,data)
 ppt=Path('ppt.zip').read_bytes()
+from PIL import Image,ImageDraw
+for color in ['red','blue']:
+    im=Image.new('RGB',(1280,720),color)
+    ImageDraw.Draw(im).rectangle((0,0,60,60),fill='black')
+    im.save(color+'.png')
+project=b"""var projectdata={dx:['-','-','-','-','-','-','test'],test:{de:1280,df:720,
+az:[{ba:'a'},{ba:'b'}],pxi_:[{ca:1,ip_:'red.png'},{ca:2,ip_:'blue.png'}],
+a:{ax:['c']},b:{ax:['d']},c:{bk:[{bl:3,ca:1,cb:[1,1,0,0,0,0]}]},
+d:{bk:[{bl:3,ca:2,cb:[1,1,0,0,0,0]}]},cc:{aa:[[0],[1000,'e']],ab:{e:{ac:'b',at:17,au:1}}}},};
+window.shouldNeverExecute=true;"""
 class H(BaseHTTPRequestHandler):
     def log_message(self,*a):pass
     def do_GET(self):
@@ -43,8 +53,15 @@ class H(BaseHTTPRequestHandler):
         status=200;headers={}
         if p=='/get':
             q=parse_qs(u.query);m=re.search(r'(\d+)-(\d+)',q.get('range',[''])[0])
-            data=ppt if mode=='ppt' else remote if mode in ('remote','retry') else Path('demo.zip').read_bytes();body=data;typ='application/octet-stream'
-            if '/course/demo.pdf' in q['url'][0]:
+            data=ppt if mode in ('ppt','direct') else remote if mode in ('remote','retry') else Path('demo.zip').read_bytes();body=data;typ='application/octet-stream'
+            endpoint=urlparse(q['url'][0]).path
+            if mode=='direct' and endpoint.endswith('/index.htm'):
+                body=b'<script src="./data/html/Project.js"></script>'
+                headers['X-Galex-Path']='/resolved/output/index.htm'
+            elif mode=='direct' and endpoint=='/resolved/output/data/html/Project.js':body=project
+            elif mode=='direct' and endpoint.startswith('/resolved/output/data/resources/ha/'):
+                body=Path(endpoint.split('/')[-1]).read_bytes()
+            elif '/course/demo.pdf'  in q['url'][0]:
                 if mode=='retry' and not retry:status=403;body=b''
                 else:body=Path('demo.pdf').read_bytes();typ='application/pdf';print('remote PDF',len(body))
             elif 'deny' in q['url'][0]:status=403;body=b''
@@ -193,4 +210,17 @@ with sync_playwright() as pw:
     waitfor('audio.currentTime>4.3')
     print('PPT build',pixel())
     assert pixel()[2]>230 and pixel()[0]<30
+    mode='direct';hits=[]
+    page.goto(f'http://127.0.0.1:{s.server_port}/player.html')
+    ev("()=>{GalexAndroid.stage=()=>{window.unexpected=true}}")
+    page.fill('#url','https://example.org/ppt.zip')
+    page.tap('#go')
+    waitfor('audio.currentTime>0 && slide.naturalWidth===1280')
+    assert pixel()[0]>230 and pixel()[2]<30
+    waitfor('audio.currentTime>4.3')
+    assert pixel()[2]>230 and pixel()[0]<30
+    print("security",ev("[typeof window.unexpected,typeof window.shouldNeverExecute]"),page.locator("details pre").text_content())
+    assert ev("!window.unexpected && !window.shouldNeverExecute")
+    assert 'DIRECT' in page.locator('details pre').text_content()
+    print('Direct layers and build PASS')
     browser.close()
