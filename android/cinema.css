@@ -43,3 +43,8 @@ body.movie .app{width:100%;margin:0}
 body.movie .main{padding:0}
 .movie #player .stage-frame{border:0}
 .movie #player #slide{background:black}
+#player>.stageWait.holdingFrame:not([hidden]){
+ position:absolute;top:6px;left:50%;transform:translateX(-50%);z-index:30;
+ background:#171719dc;color:#ffe19b;padding:3px 10px;border-radius:12px;
+ font-size:12px;line-height:1.5;white-space:nowrap;pointer-events:none;visibility:visible
+}

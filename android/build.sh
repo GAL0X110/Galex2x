@@ -21,5 +21,5 @@ umask 077
 openssl rand -hex 24 >"$SDK/pass"
 keytool -genkeypair -keystore "$SDK/test.p12" -storepass:file "$SDK/pass" -alias test -keyalg RSA -keysize 3072 -validity 3650 -dname 'CN=Galex2x Android Test'
 fi
-"$B/apksigner" sign --ks "$SDK/test.p12" --ks-pass file:"$SDK/pass" --out $D/Galex2x-0.4.2-mobile.3.apk $D/aligned.apk
-"$B/apksigner" verify --verbose --print-certs $D/Galex2x-0.4.2-mobile.3.apk
+"$B/apksigner" sign --ks "$SDK/test.p12" --ks-pass file:"$SDK/pass" --out $D/Galex2x-0.4.2-mobile.4.apk $D/aligned.apk
+"$B/apksigner" verify --verbose --print-certs $D/Galex2x-0.4.2-mobile.4.apk

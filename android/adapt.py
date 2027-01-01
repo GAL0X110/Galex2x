@@ -98,3 +98,11 @@ edit('lib/deck.js','    if(!drawn)return null;',"""    if(!drawn)return null;
 edit('lib/deck.js','            return respond(captureImage());',"""            const jpeg=captureImage();
             if(jpeg)return respond(jpeg);
             stableSince=performance.now();""")
+# Keep the last complete frame, including ink, until the new image decodes.
+edit('player.js',"    img.style.display = shot ? '' : 'none';","""    if(!shot && doc && !doc.pdf && S.host && !S.offline &&
+       img.naturalWidth && img.style.display!=='none'){
+      card.style.display='none';
+      return;
+    }
+    img.style.display = shot ? '' : 'none';""")
+edit('player.js','      img.src = shot;', '      if(img.src!==shot)img.src=shot;')

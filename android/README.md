@@ -13,7 +13,7 @@ Use Java 21, Python 3, zip, unzip, openssl and a writable SDK directory outside 
 * Save https://repo.maven.apache.org/maven2/org/eclipse/jdt/ecj/3.38.0/ecj-3.38.0.jar as ecj.jar
 * Save https://github.com/GAL0X110/Galex2x/releases/download/v0.4.2/Galex2x-Chrome-0.4.2.zip as ext.zip. Its digest is checked before extracting the omitted WASM, icons and font files.
 
-Run bash build.sh in android. Output is out/Galex2x-0.4.2-mobile.3.apk. Keep the generated SDK/test.p12 and SDK/pass private. A new key cannot update a previous installation signed with another key.
+Run bash build.sh in android. Output is out/Galex2x-0.4.2-mobile.4.apk. Keep the generated SDK/test.p12 and SDK/pass private. A new key cannot update a previous installation signed with another key.
 
 ## Design and limits
 

@@ -86,55 +86,77 @@ export function createRenderer(){
   function cached(map,key,load,limit){
     if(!map.has(key)){
       if(map.size>=limit)map.delete(map.keys().next().value);
-      const promise=load().catch(e=>{map.delete(key);throw e});
+      const promise=load().catch(e=>{if(map.get(key)===promise)map.delete(key);throw e});
       map.set(key,promise);
     }
     return map.get(key);
   }
-  async function read(url,origin,signal){
+  // Shared downloads outlive the cue that started them. Only cancel individual
+  // renders. A later cue can join a pending download without inheriting abort.
+  let active=0;
+  const waiting=[];
+  async function read(url,origin,kind){
+    if(active>=2)await new Promise(res=>waiting.push(res));
+    else active++;
+    try{
+      for(let attempt=0;attempt<2;attempt++){
+        const controller=new AbortController();
+        const timer=setTimeout(()=>controller.abort(),9000);
+        try{return await readOnce(url,origin,controller.signal,kind)}
+        catch(e){
+          const code=controller.signal.aborted?'TIMEOUT':e instanceof TypeError?'NETWORK':e.message;
+          if(attempt||!/^(NETWORK|TIMEOUT|HTTP 50[234])$/.test(code))throw Error(code);
+        }finally{clearTimeout(timer)}
+      }
+    }finally{
+      if(waiting.length)waiting.shift()();else active--;
+    }
+  }
+  async function readOnce(url,origin,signal,kind){
     if(url.origin!==origin||url.protocol!=='https:'||url.username||url.password)throw Error('ROUTE');
     const res=await fetch(url,{signal,credentials:'include'});
     if([401,403].includes(res.status))throw Error('AUTH');
     if(!res.ok)throw Error('HTTP '+res.status);
     const base=new URL(res.headers.get('X-Galex-Path')||url.href,url);
     if(base.origin!==origin)throw Error('ROUTE');
-    return {res,base};
+    if(kind==='image'&&res.headers.get('content-type')?.includes('text/html'))throw Error('HTML');
+    return {body:await (kind==='image'?res.blob():res.text()),base};
   }
   async function render(url,index,ms,signal,log){
     const origin=url.origin;
     const {data,root}=await cached(projects,url.href,async()=>{
       log('INDEX');
-      const {res,base}=await read(url,origin,signal);
-      const html=await res.text();
+      const {body:html,base}=await read(url,origin);
       if(/type\s*=\s*['"]?password/i.test(html))throw Error('AUTH');
       const src=html.match(/<script\b[^>]*\bsrc\s*=\s*['"]([^'"]*\/Project\.js(?:\?[^'"]*)?)['"]/i)?.[1];
       if(!src)throw Error('FORMAT');
       const file=new URL(src,base);
       if(!file.pathname.toLowerCase().endsWith('/data/html/project.js'))throw Error('FORMAT');
       log('PROJECT');
-      const script=await read(file,origin,signal);
-      const table=await script.res.text();
+      const {body:table}=await read(file,origin);
       if(/<input[^>]*type\s*=\s*['"]?password/i.test(table))throw Error('AUTH');
       return {data:projectData(table),root:new URL('../resources/ha/',file)};
     },8);
+    signal.throwIfAborted();
     const plan=stagePlan(data,index,ms);
     const key=root.href+plan.key;
-    return cached(results,key,async()=>{
+    if(results.has(key))return results.get(key);
+    {
       log('LAYERS');
       const c=document.createElement('canvas');c.width=plan.w;c.height=plan.h;
       const ctx=c.getContext('2d');
       ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height);
       const chunks=plan.layers;
-      for(let i=0;i<chunks.length;i+=4){
-        const batch=chunks.slice(i,i+4);
+      for(let i=0;i<chunks.length;i+=2){
+        signal.throwIfAborted();
+        const batch=chunks.slice(i,i+2);
         const decoded=await Promise.all(batch.map(async l=>{
           if(!l.name)return null;
           const image=new URL(l.name,root);
           return cached(images,image.href,async()=>{
-            const {res}=await read(image,origin,signal);
-            const blob=await res.blob();
+            const {body:blob}=await read(image,origin,'image');
             if(blob.size>16e6)throw Error('FORMAT');
-            return createImageBitmap(blob);
+            try{return await createImageBitmap(blob)}catch{throw Error('DECODE')}
           },34);
         }));
         signal.throwIfAborted();
@@ -162,8 +184,13 @@ export function createRenderer(){
       if(count<30)throw Error('EMPTY');
       const blob=await new Promise(resolve=>c.toBlob(resolve,'image/jpeg',0.94));
       if(!blob)throw Error('RENDER');
-      return URL.createObjectURL(blob);
-    },128);
+      signal.throwIfAborted();
+      if(!results.has(key)){
+        if(results.size>=128)results.delete(results.keys().next().value);
+        results.set(key,URL.createObjectURL(blob));
+      }
+      return results.get(key);
+    }
   }
   return render;
 }

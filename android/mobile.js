@@ -10,7 +10,7 @@ window.fetch=(input,opts={})=>{
 // END FETCH
 function mobileLabels(){
   $('signin').textContent=I.lang==='fa'?'ورود به سامانه با لینک بالا':'Sign in using the link above';
-  $('aboutVersion').textContent=tr('about.version','0.4.2 Android · 3');
+  $('aboutVersion').textContent=tr('about.version','0.4.2 Android · 4');
 }
 function updateSkipLabels(){
   for (const id of ['backSkipLabel','forwardSkipLabel']) $(id).textContent=skipSeconds;
@@ -85,7 +85,7 @@ waitLine.setAttribute('role','status');
 waitLine.hidden=true;
 $('player').prepend(waitLine);
 function validCode(c){
-  return /^(?:HTTP [0-9]{3}|READY|OPEN|AUTH|MISSING|RENDER|CAPTURE|INVALID|LOADING|SEEK|NETWORK|PATH|SCRIPT|TIMEOUT|INDEX|PROJECT|LAYERS|FORMAT|EMPTY|ROUTE|NATIVE|SUPERSEDED|SAVE_CANCEL|CACHED|NAV|VISIBLE|START|REDIRECT|BLOCKED|TLS|RESOURCE [0-9-]{1,4}|WEB [0-9-]{1,4}|JS_ERROR|DIRECT|FINISHED|DOM)$/i.test(c)?c:'INVALID';
+  return /^(?:HTTP [0-9]{3}|READY|OPEN|AUTH|MISSING|RENDER|CAPTURE|INVALID|LOADING|SEEK|NETWORK|PATH|SCRIPT|TIMEOUT|HTML|DECODE|INDEX|PROJECT|LAYERS|FORMAT|EMPTY|ROUTE|NATIVE|SUPERSEDED|SAVE_CANCEL|CACHED|NAV|VISIBLE|START|REDIRECT|BLOCKED|TLS|RESOURCE [0-9-]{1,4}|WEB [0-9-]{1,4}|JS_ERROR|DIRECT|FINISHED|DOM)$/i.test(c)?c:'INVALID';
 }
 window.nativeDeckStatus=(id,code)=>{
   if(job?.nativeId===id)traceSlide('WV',job.st.slide,job.st.animMs,validCode(code));
@@ -94,7 +94,7 @@ async function fromView(url,st,task){
   const pending=bridgeCall('stage',url.href,st.slide,st.animMs||0);
   task.nativeId=bridgeSeq;
   const stop=()=>{ANDROID.release();window.__galexCb(task.nativeId,'SUPERSEDED')};
-  const timer=setTimeout(()=>{ANDROID.release();window.__galexCb(task.nativeId,'TIMEOUT')},145000);
+  const timer=setTimeout(()=>{ANDROID.release();window.__galexCb(task.nativeId,'TIMEOUT')},26000);
   task.controller.signal.addEventListener('abort',stop);
   try{
     const value=await pending;
@@ -114,6 +114,7 @@ function displayWait(st,code){
   const names={INDEX:['صفحه','page'],PROJECT:['ساختار','layout'],LAYERS:['تصاویر','images'],NATIVE:['نمایشگر','Presenter']};
   waitLine.textContent=(fa?'آماده‌سازی اسلاید ':'Loading slide ')+(st.slide+1)+' · '+(names[code]?.[fa?0:1]||code);
   waitLine.hidden=false;
+  waitLine.classList.toggle('holdingFrame',!!$('slide').naturalWidth&&$('slide').style.display!=='none');
 }
 async function obtain(task){
   const {st,controller}=task,signal=controller.signal;
@@ -130,7 +131,7 @@ async function obtain(task){
     }catch(e){
       signal.throwIfAborted();
       code=validCode(e.message);note(code);
-      if(code==='AUTH')throw e;
+      if(!['FORMAT','EMPTY','RENDER','DECODE'].includes(code))throw Error(code);
     }
     note('NATIVE');
     try{return await fromView(url,st,task)}
@@ -152,10 +153,12 @@ function fetchStage(st){
     try{
       const result=await obtain(task);
       if(job!==task||task.controller.signal.aborted)return;
+      await decodeSlide(result);
+      if(job!==task||task.controller.signal.aborted)return;
       S.slideImgs[key]=result;
       traceSlide('PPT',st.slide,st.animMs,'READY');
       if(requested===key){
-        S.lastVisualKey='';updateUI(currentTime());
+        S.lastVisualKey='';updateUI(currentTime());scheduleNext(st);
       }
     }catch(e){
       if(task.controller.signal.aborted){
@@ -172,11 +175,47 @@ function fetchStage(st){
   })();
   return task.promise;
 }
+const decoded=new Map();
+async function decodeSlide(src){
+  if(decoded.has(src))return;
+  const img=new Image();
+  img.src=src;
+  try{await img.decode()}catch{throw Error('DECODE')}
+  if(decoded.size>=3)decoded.delete(decoded.keys().next().value);
+  decoded.set(src,img);
+}
+let aheadTimer,ahead;
+function scheduleNext(st){
+  clearTimeout(aheadTimer);
+  if(S.light||saveStages||S.offline||!S.host)return;
+  aheadTimer=setTimeout(async()=>{
+    if(job||saveStages||!S.playing||audio.paused||S.wantTime!=null||requested!==stageKey(st))return;
+    const i=S.snaps.indexOf(st);
+    if(i<0)return;
+    const next=S.snaps.slice(i+1,i+25).find(x=>stageKey(x)!==requested);
+    if(!next||next.ct!==st.ct||next.t-st.t>90)return;
+    const key=stageKey(next);
+    if(blocked.has(key)||S.slideImgs[key])return;
+    const path=S.info.docs[st.ct]?.presenterPaths?.[0];
+    if(!path)return;
+    const url=new URL(path,S.host);
+    if(url.origin!==S.host)return;
+    if(S.session)url.searchParams.set('session',S.session);
+    const controller=ahead=new AbortController();
+    try{
+      const src=await renderLayers(url,next.slide,next.animMs,controller.signal,()=>{});
+      await decodeSlide(src);
+      if(!controller.signal.aborted)S.slideImgs[key]=src;
+    }catch{}finally{if(ahead===controller)ahead=null}
+  },550);
+}
 function needSlide(st){
   if(!S.host||S.offline||!S.info.docs[st.ct]||S.info.docs[st.ct].pdf)return;
   const key=stageKey(st);
   if(requested!==key){
+    ahead?.abort();clearTimeout(aheadTimer);
     requested=key;
+    if(S.slideImgs[key])scheduleNext(st);
     failures=failures.filter(x=>x.kind!=='PPT');renderFailure();
     waitLine.hidden=true;
     if(job&&!job.saving&&job.key!==key)job.controller.abort();
@@ -193,6 +232,7 @@ async function fillOffline(signal){
     seen.add(key);
   }
   if(!todo.length)return;
+  ahead?.abort();clearTimeout(aheadTimer);
   saveStages=true;
   const stop=()=>{if(job?.saving)job.controller.abort()};
   signal.addEventListener('abort',stop);
